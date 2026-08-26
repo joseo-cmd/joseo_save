@@ -24,9 +24,11 @@
     pageTopics: document.getElementById("pageTopics"),
     pagePopular: document.getElementById("pagePopular"),
     pageAsks: document.getElementById("pageAsks"),
+    pageCredits: document.getElementById("pageCredits"),
     viewTopics: document.getElementById("viewTopics"),
     viewPopular: document.getElementById("viewPopular"),
     viewAsks: document.getElementById("viewAsks"),
+    viewCredits: document.getElementById("viewCredits"),
     popularForm: document.getElementById("popularForm"),
     popularList: document.getElementById("popularList"),
     popularPool: document.getElementById("popularPool"),
@@ -37,6 +39,9 @@
     askEmailForm: document.getElementById("askEmailForm"),
     askEmail: document.getElementById("askEmail"),
     askList: document.getElementById("askList"),
+    creditsForm: document.getElementById("creditsForm"),
+    creditsList: document.getElementById("creditsList"),
+    btnAddCredit: document.getElementById("btnAddCredit"),
     btnPublish: document.getElementById("btnPublish"),
     toast: document.getElementById("toast")
   };
@@ -67,9 +72,11 @@
   function persist(okMsg) {
     readWelcomeIntoData();
     readAskEmailIntoData();
+    readCreditsIntoData();
     JournalStore.saveData(state.data);
     state.data = JournalStore.loadData();
     if (state.page === "asks") renderAsks();
+    if (state.page === "credits") renderCreditsEditor();
     showToast(okMsg || "저장했습니다. 다른 사람 화면에도 바로 반영됩니다.");
   }
 
@@ -81,6 +88,17 @@
   function readAskEmailIntoData() {
     if (!els.askEmail) return;
     state.data.askEmail = els.askEmail.value.trim();
+  }
+
+  function readCreditsIntoData() {
+    if (!els.creditsList || els.creditsList.dataset.ready !== "1") return;
+    const rows = Array.from(els.creditsList.querySelectorAll(".credit-row"));
+    state.data.payCredits = rows.map((row) => ({
+      id: row.dataset.id || JournalStore.newId("pay"),
+      prompt: (row.querySelector('[data-field="prompt"]') && row.querySelector('[data-field="prompt"]').value || "").trim(),
+      account: (row.querySelector('[data-field="account"]') && row.querySelector('[data-field="account"]').value || "").trim(),
+      code: (row.querySelector('[data-field="code"]') && row.querySelector('[data-field="code"]').value || "").trim()
+    }));
   }
 
   function isUnlocked() {
@@ -170,9 +188,11 @@
   function load() {
     state.data = JournalStore.loadData();
     if (!Array.isArray(state.data.popular)) state.data.popular = [];
+    if (!Array.isArray(state.data.payCredits)) state.data.payCredits = JournalStore.payCredits();
     if (!state.topicId && state.data.topics[0]) state.topicId = state.data.topics[0].id;
     renderList();
     renderPopularEditor();
+    renderCreditsEditor();
     renderAsks();
     const topic = currentTopic();
     if (topic) fillTopic(topic, { keepTab: true });
@@ -180,18 +200,22 @@
 
   function setPage(page) {
     if (state.page === "topics") currentTopicPatch();
+    if (state.page === "credits") readCreditsIntoData();
     state.page = page;
     els.pageTopics.classList.toggle("active", page === "topics");
     els.pagePopular.classList.toggle("active", page === "popular");
     if (els.pageAsks) els.pageAsks.classList.toggle("active", page === "asks");
+    if (els.pageCredits) els.pageCredits.classList.toggle("active", page === "credits");
     els.viewTopics.hidden = page !== "topics";
     els.viewPopular.hidden = page !== "popular";
     if (els.viewAsks) els.viewAsks.hidden = page !== "asks";
+    if (els.viewCredits) els.viewCredits.hidden = page !== "credits";
     if (askPoll) {
       clearInterval(askPoll);
       askPoll = 0;
     }
     if (page === "popular") renderPopularEditor();
+    if (page === "credits") renderCreditsEditor();
     if (page === "asks") {
       renderAsks();
       JournalStore.pullSharedAsks().then(() => renderAsks());
@@ -324,7 +348,30 @@
       ? unique.map((c) =>
           `<button type="button" class="chip ${c.kind === "주제" ? "chip-topic" : ""}" data-add-label="${escapeHtml(c.label)}" data-add-topic="${escapeHtml(c.topicId)}">${escapeHtml(c.label)}</button>`
         ).join("")
-      : `<div class="hint">넣을 수 있는 키워드가 없습니다. 검색 주제의 키워드를 먼저 등록하세요.</div>`;
+        : `<div class="hint">넣을 수 있는 키워드가 없습니다. 검색 주제의 키워드를 먼저 등록하세요.</div>`;
+  }
+
+  function renderCreditsEditor() {
+    if (!els.creditsList) return;
+    if (!Array.isArray(state.data.payCredits) || !state.data.payCredits.length) {
+      state.data.payCredits = JournalStore.payCredits();
+    }
+    const items = state.data.payCredits;
+    els.creditsList.dataset.ready = "1";
+    if (!items.length) {
+      els.creditsList.innerHTML = `<p class="hint" style="padding:8px 0">아직 없습니다. 아래에서 추가하세요.</p>`;
+      return;
+    }
+    els.creditsList.innerHTML = items.map((c, i) =>
+      `<div class="credit-row" data-idx="${i}" data-id="${escapeHtml(c.id || "")}">
+        <input data-field="prompt" value="${escapeHtml(c.prompt || "")}" placeholder="선급금 지출결의서를 작성했나요?" />
+        <input data-field="account" value="${escapeHtml(c.account || "")}" placeholder="선급금" />
+        <input data-field="code" value="${escapeHtml(c.code || "")}" placeholder="120" />
+        <button type="button" class="icon-btn" data-credit-up ${i === 0 ? "disabled" : ""} aria-label="위로">↑</button>
+        <button type="button" class="icon-btn" data-credit-down ${i === items.length - 1 ? "disabled" : ""} aria-label="아래로">↓</button>
+        <button type="button" class="icon-btn" data-credit-del aria-label="삭제">×</button>
+      </div>`
+    ).join("");
   }
 
   function renderList() {
@@ -480,9 +527,9 @@
         </label>
         <label class="check-row">
           <input type="checkbox" id="resCreditPick"${node.creditPick ? " checked" : ""} />
-          안내 페이지에서 대변 계정 고르기
+          안내 페이지에서 지급 방법을 고른 뒤에 분개 보이기
         </label>
-        <p class="hint">질문으로 대변을 나누지 않습니다. 결과 화면에서 보통예금 · 선급금 · 미지급금(일반/법인카드/개인경비)을 바꿉니다.</p>
+        <p class="hint">계정과목 이름이 아니라 설명을 고릅니다. 설명과 대변 계정은 <b>대변 계정</b> 탭에서 관리합니다.</p>
         <button type="button" class="btn btn-danger" id="btnDelNode">이 결과 삭제</button>
       </div>`;
   }
@@ -637,6 +684,53 @@
   els.pageTopics.addEventListener("click", () => setPage("topics"));
   els.pagePopular.addEventListener("click", () => setPage("popular"));
   els.pageAsks?.addEventListener("click", () => setPage("asks"));
+  els.pageCredits?.addEventListener("click", () => setPage("credits"));
+
+  els.btnAddCredit?.addEventListener("click", () => {
+    readCreditsIntoData();
+    state.data.payCredits = state.data.payCredits || [];
+    state.data.payCredits.push({
+      id: JournalStore.newId("pay"),
+      prompt: "",
+      account: "",
+      code: ""
+    });
+    renderCreditsEditor();
+    const prompts = els.creditsList.querySelectorAll('[data-field="prompt"]');
+    const last = prompts[prompts.length - 1];
+    if (last) last.focus();
+  });
+
+  els.creditsList?.addEventListener("click", (e) => {
+    const row = e.target.closest(".credit-row");
+    if (!row) return;
+    readCreditsIntoData();
+    const idx = Number(row.dataset.idx);
+    const list = state.data.payCredits || [];
+    if (e.target.closest("[data-credit-del]")) {
+      list.splice(idx, 1);
+      renderCreditsEditor();
+      return;
+    }
+    if (e.target.closest("[data-credit-up]") && idx > 0) {
+      const cur = list[idx];
+      list[idx] = list[idx - 1];
+      list[idx - 1] = cur;
+      renderCreditsEditor();
+      return;
+    }
+    if (e.target.closest("[data-credit-down]") && idx < list.length - 1) {
+      const cur = list[idx];
+      list[idx] = list[idx + 1];
+      list[idx + 1] = cur;
+      renderCreditsEditor();
+    }
+  });
+
+  els.creditsForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    persist("대변 계정을 저장했습니다. 다른 사람 화면에도 바로 반영됩니다.");
+  });
 
   els.askList?.addEventListener("click", (e) => {
     const item = e.target.closest(".ask-item");
@@ -853,6 +947,7 @@
       return;
     }
     if (state.page === "topics") currentTopicPatch();
+    if (state.page === "credits") readCreditsIntoData();
     readWelcomeIntoData();
     const rec = JournalStore.saveData(state.data);
     state.data = JournalStore.loadData();

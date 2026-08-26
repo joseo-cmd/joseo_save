@@ -74,7 +74,8 @@
 
   function viewedJournal(node) {
     if (!JournalStore.usesCreditPick(node)) return node.journal || [];
-    const selected = state.payCredit[node.id] || JournalStore.matchPayCredit(node.journal);
+    const selected = state.payCredit[node.id];
+    if (!selected) return [];
     return JournalStore.applyPayCredit(node.journal, selected);
   }
 
@@ -126,15 +127,17 @@
   function resultHtml(node) {
     const vat = JournalStore.vatInfo(node.vat);
     const pick = JournalStore.usesCreditPick(node);
-    const selected = state.payCredit[node.id] || JournalStore.matchPayCredit(node.journal);
+    const selected = pick ? (state.payCredit[node.id] || "") : "";
+    const ready = !pick || !!selected;
     const picker = pick ? `<div class="pay-credits">
-            <p class="pay-credits-label">대변 계정</p>
-            <div class="chips pay-credit-chips">
+            <p class="pay-credits-label">어떻게 지급했나요?</p>
+            <div class="choices pay-credit-choices">
               ${JournalStore.payCredits().map((c) =>
-                `<button type="button" class="chip${c.id === selected ? " active" : ""}" data-pay-credit="${escapeHtml(c.id)}" data-node="${escapeHtml(node.id)}">${escapeHtml(c.label)}</button>`
+                `<button type="button" class="choice${c.id === selected ? " active" : ""}" data-pay-credit="${escapeHtml(c.id)}" data-node="${escapeHtml(node.id)}">${escapeHtml(c.prompt)}</button>`
               ).join("")}
             </div>
           </div>` : "";
+    const codes = ready ? journalCodes(node) : "";
     return `<div class="result-title"><span>${escapeHtml(node.title)}</span></div>
       <div class="result-grid">
         <section class="vat-callout ${vat.tone}">
@@ -144,10 +147,10 @@
         <section class="panel journal-panel">
           <div class="journal-head">
             <h4>분개</h4>
-            ${journalCodes(node) ? `<button type="button" class="copy-codes" data-copy-codes="${encodeURIComponent(journalCodes(node))}">계정코드 복사</button>` : ""}
+            ${codes ? `<button type="button" class="copy-codes" data-copy-codes="${encodeURIComponent(codes)}">계정코드 복사</button>` : ""}
           </div>
           ${picker}
-          ${journalTable(node)}
+          ${ready ? journalTable(node) : `<p class="hint">위에서 해당하는 항목을 고르면 분개가 나옵니다.</p>`}
         </section>
       </div>
       ${node.guide ? `<section class="panel result-note"><h4>안내</h4><p class="guide-text">${escapeHtml(node.guide)}</p></section>` : ""}

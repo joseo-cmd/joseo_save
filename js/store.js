@@ -149,12 +149,12 @@
     }));
   }
 
-  const PAY_CREDITS = [
-    { id: "bank", label: "보통예금", account: "보통예금", code: "103" },
-    { id: "prepay", label: "선급금", account: "선급금", code: "120" },
-    { id: "payable", label: "미지급금(일반)", account: "미지급금", code: "253" },
-    { id: "card", label: "미지급금(법인카드)", account: "미지급금-법인카드", code: "253" },
-    { id: "personal", label: "미지급금(개인경비)", account: "미지급금-개인경비", code: "253" }
+  const DEFAULT_PAY_CREDITS = [
+    { id: "bank", prompt: "통장에서 바로 출금했나요?", account: "보통예금", code: "103" },
+    { id: "prepay", prompt: "선급금 지출결의서를 작성했나요?", account: "선급금", code: "120" },
+    { id: "payable", prompt: "아직 안 냈고 일반 미지급금인가요?", account: "미지급금", code: "253" },
+    { id: "card", prompt: "법인카드로 결제했나요?", account: "미지급금-법인카드", code: "253" },
+    { id: "personal", prompt: "개인이 먼저 내고 나중에 정산하나요?", account: "미지급금-개인경비", code: "253" }
   ];
 
   function isPayAccount(account) {
@@ -175,20 +175,45 @@
     return payCreditIndex(journal) >= 0;
   }
 
+  function normalizePayCredit(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const prompt = String(raw.prompt || raw.label || "").trim();
+    const account = String(raw.account || "").trim();
+    if (!prompt || !account) return null;
+    return {
+      id: String(raw.id || api.newId("pay")),
+      prompt,
+      account,
+      code: String(raw.code || defaultAccountCode(account) || "").trim()
+    };
+  }
+
+  function normalizePayCredits(raw) {
+    const list = Array.isArray(raw) ? raw.map(normalizePayCredit).filter(Boolean) : [];
+    return list.length ? list : DEFAULT_PAY_CREDITS.map(normalizePayCredit);
+  }
+
+  function currentPayCredits() {
+    const rec = memory || loadRecord();
+    return normalizePayCredits(rec && rec.payCredits);
+  }
+
   function matchPayCredit(journal) {
+    const list = currentPayCredits();
+    if (!list.length) return "";
     const idx = payCreditIndex(journal);
-    if (idx < 0) return PAY_CREDITS[0].id;
+    if (idx < 0) return "";
     const acc = String(journal[idx].account || "");
-    if (/법인카드/.test(acc)) return "card";
-    if (/개인경비/.test(acc)) return "personal";
-    if (/선급금/.test(acc)) return "prepay";
-    if (/보통예금|현금|당좌예금/.test(acc)) return "bank";
-    if (/미지급금/.test(acc)) return "payable";
-    return PAY_CREDITS[0].id;
+    const exact = list.filter((c) => c.account === acc)[0];
+    if (exact) return exact.id;
+    const hit = list.filter((c) => acc.indexOf(c.account) >= 0 || c.account.indexOf(acc) >= 0)[0];
+    return hit ? hit.id : "";
   }
 
   function applyPayCredit(journal, creditId) {
-    const choice = PAY_CREDITS.filter((c) => c.id === creditId)[0] || PAY_CREDITS[0];
+    const list = currentPayCredits();
+    const choice = list.filter((c) => c.id === creditId)[0];
+    if (!choice) return (journal || []).slice();
     const idx = payCreditIndex(journal);
     if (idx < 0) return (journal || []).slice();
     return (journal || []).map((line, i) => {
@@ -942,6 +967,7 @@
       nodes: rec.nodes,
       popular: rec.popular,
       welcome: rec.welcome,
+      payCredits: normalizePayCredits(rec && rec.payCredits),
       askEmail: normalizeAskEmail(rec && rec.askEmail)
     };
   }
@@ -1072,6 +1098,7 @@
       nodes,
       popular: normalizePopular(SEED_POPULAR, topics),
       welcome: DEFAULT_WELCOME,
+      payCredits: normalizePayCredits(DEFAULT_PAY_CREDITS),
       askEmail: "",
       asks: []
     };
@@ -1113,6 +1140,7 @@
       nodes,
       popular: normalizePopular(rec && rec.popular, topics),
       welcome: normalizeWelcome(rec && rec.welcome),
+      payCredits: normalizePayCredits(rec && rec.payCredits),
       askEmail: normalizeAskEmail(rec && rec.askEmail),
       asks: mergeAsks(normalizeAsks(rec && rec.asks), loadLocalAsks()),
       isCustom: !!(rec && rec.topics),
@@ -1232,6 +1260,7 @@
         nodes: built.nodes,
         popular: built.popular,
         welcome: built.welcome,
+        payCredits: built.payCredits,
         askEmail: normalizeAskEmail(built.askEmail),
         asks: mergeAsks(built.asks, loadLocalAsks())
       };
@@ -1429,7 +1458,7 @@
     },
 
     payCredits() {
-      return PAY_CREDITS.slice();
+      return api.loadData().payCredits.slice();
     },
 
     matchPayCredit(journal) {
@@ -1441,7 +1470,7 @@
     },
 
     usesCreditPick(node) {
-      return !!(node && node.type === "result" && node.creditPick && payCreditIndex(node.journal) >= 0);
+      return !!(node && node.type === "result" && node.creditPick && payCreditIndex(node.journal) >= 0 && currentPayCredits().length);
     },
 
     emptyTopic() {

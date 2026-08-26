@@ -1400,5 +1400,12 @@
       "topicId": "t-supply"
     }
   ],
-  "welcome": "왼쪽에서 거래를 검색하거나, 자주 찾는 항목을 눌러 주세요.\n예: 복리후생비"
+  "welcome": "왼쪽에서 거래를 검색하거나, 자주 찾는 항목을 눌러 주세요.\n예: 복리후생비",
+  "payCredits": [
+    { "id": "bank", "prompt": "통장에서 바로 출금했나요?", "account": "보통예금", "code": "103" },
+    { "id": "prepay", "prompt": "선급금 지출결의서를 작성했나요?", "account": "선급금", "code": "120" },
+    { "id": "payable", "prompt": "아직 안 냈고 일반 미지급금인가요?", "account": "미지급금", "code": "253" },
+    { "id": "card", "prompt": "법인카드로 결제했나요?", "account": "미지급금-법인카드", "code": "253" },
+    { "id": "personal", "prompt": "개인이 먼저 내고 나중에 정산하나요?", "account": "미지급금-개인경비", "code": "253" }
+  ]
 }

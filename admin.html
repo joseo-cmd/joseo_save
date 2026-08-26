@@ -6,17 +6,17 @@
   <title>관리자 · 에이텍컴퓨터 회계노트</title>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="css/app.css?v=pub21" />
+  <link rel="stylesheet" href="css/app.css?v=pub22" />
 </head>
 <body>
   <nav class="nav">
     <div class="nav-inner">
-      <a class="logo" href="index.html?v=pub21" data-fresh>
+      <a class="logo" href="index.html?v=pub22" data-fresh>
         <img class="logo-img" src="images/atec-logo.png" alt="ATEC" />
         <span class="logo-text">에이텍컴퓨터 <span>회계노트</span></span>
       </a>
       <div class="nav-right">
-        <a class="nav-cta" href="index.html?v=pub21" data-fresh>안내 페이지</a>
+        <a class="nav-cta" href="index.html?v=pub22" data-fresh>안내 페이지</a>
       </div>
     </div>
   </nav>
@@ -58,6 +58,11 @@
           <span class="mode-kicker">소통</span>
           <strong>문의 게시판</strong>
           <em>부서 · 닉네임</em>
+        </button>
+        <button type="button" class="page-tab is-credit" id="pageCredits" data-page="credits">
+          <span class="mode-kicker">분개</span>
+          <strong>대변 계정</strong>
+          <em>지급 방법 설명</em>
         </button>
       </div>
 
@@ -157,6 +162,28 @@
         </div>
       </div>
 
+      <div id="viewCredits" hidden>
+        <form class="card" id="creditsForm">
+          <div class="card-head">
+            <h2>대변 계정</h2>
+            <button type="submit" class="btn btn-ok">저장</button>
+          </div>
+          <div class="form-body">
+            <p class="help-box">안내 페이지에서는 계정과목 이름 대신 <b>설명</b>을 고릅니다. 설명을 고르면 그 대변 계정으로 분개가 나옵니다. 예: 「선급금 지출결의서를 작성했나요?」 → 선급금</p>
+            <div class="credit-cols">
+              <span>설명 (현업이 고르는 문구)</span>
+              <span>계정과목</span>
+              <span>코드</span>
+              <span></span>
+            </div>
+            <div class="credits-list" id="creditsList"></div>
+            <div class="btn-row" style="margin-top:12px">
+              <button type="button" class="btn btn-ghost" id="btnAddCredit">대변 계정 추가</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
       <div id="viewAsks" hidden>
         <div class="card welcome-card">
           <div class="card-head">
@@ -177,7 +204,7 @@
   </section>
   <footer class="site-foot">Made by Seo</footer>
   <div class="toast" id="toast" role="status"></div>
-<script src="js/store.js?v=pub21"></script>
-<script src="js/admin.js?v=pub21"></script>
+<script src="js/store.js?v=pub22"></script>
+<script src="js/admin.js?v=pub22"></script>
 </body>
 </html>
