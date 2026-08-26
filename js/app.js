@@ -124,13 +124,19 @@
       .replace(/가능/g, '<span class="vat-mark is-ok">가능</span>');
   }
 
+  function vatKicker(vat) {
+    if (vat && vat.id === "no_deduct") return "부가세 미처리 (X)";
+    if (vat && vat.id === "taxable_purchase") return "부가세 처리 (O)";
+    return "부가세";
+  }
+
   function resultHtml(node) {
     const vat = JournalStore.vatInfo(node.vat);
     const pick = JournalStore.usesCreditPick(node);
     const selected = pick ? (state.payCredit[node.id] || "") : "";
     const ready = !pick || !!selected;
     const picker = pick ? `<div class="pay-credits">
-            <p class="pay-credits-label">어떻게 지급했나요?</p>
+            <p class="pay-credits-label">- 어떻게 지급했나요? (해당하는 항목을 선택해 주세요.)</p>
             <div class="choices pay-credit-choices">
               ${JournalStore.payCredits().map((c) =>
                 `<button type="button" class="choice${c.id === selected ? " active" : ""}" data-pay-credit="${escapeHtml(c.id)}" data-node="${escapeHtml(node.id)}">${escapeHtml(c.prompt)}</button>`
@@ -141,7 +147,7 @@
     return `<div class="result-title"><span>${escapeHtml(node.title)}</span></div>
       <div class="result-grid">
         <section class="vat-callout ${vat.tone}">
-          <div class="kicker">부가세</div>
+          <div class="kicker">${escapeHtml(vatKicker(vat))}</div>
           <h3>${highlightVatLabel(vat.label)}</h3>
         </section>
         <section class="panel journal-panel">
