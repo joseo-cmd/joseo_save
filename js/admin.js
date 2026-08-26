@@ -478,6 +478,11 @@
         <label class="field">숫자 예시
           <input id="resExample" value="${escapeHtml(node.example)}" />
         </label>
+        <label class="check-row">
+          <input type="checkbox" id="resCreditPick"${node.creditPick ? " checked" : ""} />
+          안내 페이지에서 대변 계정 고르기
+        </label>
+        <p class="hint">질문으로 대변을 나누지 않습니다. 결과 화면에서 보통예금 · 선급금 · 미지급금(일반/법인카드/개인경비)을 바꿉니다.</p>
         <button type="button" class="btn btn-danger" id="btnDelNode">이 결과 삭제</button>
       </div>`;
   }
@@ -511,6 +516,8 @@
     node.guide = document.getElementById("resGuide").value.trim();
     node.caution = document.getElementById("resCaution").value.trim();
     node.example = document.getElementById("resExample").value.trim();
+    const creditPick = document.getElementById("resCreditPick");
+    node.creditPick = !!(creditPick && creditPick.checked);
     node.journal = Array.from(document.querySelectorAll("#journalEditor .journal-row")).map((row) => ({
       side: row.querySelector('[data-field="side"]').value,
       code: row.querySelector('[data-field="code"]').value.trim(),

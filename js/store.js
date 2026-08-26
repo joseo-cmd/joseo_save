@@ -70,6 +70,8 @@
     ["예수금-4대보험", "254"],
     ["미지급금-사회보험", "253"],
     ["미지급금-부가세", "253"],
+    ["미지급금-법인카드", "253"],
+    ["미지급금-개인경비", "253"],
     ["감가상각누계액", "215"],
     ["부가세대급금", "135"],
     ["부가세예수금", "255"],
@@ -129,7 +131,7 @@
     const taxInCost = vat === "no_deduct";
     const isTax = /부가세(대급금|예수금)/.test(account) || (/세액/.test(memo) && !/포함|전액|합계/.test(memo));
     const isTotal = /합계|전액|실지급|실입금|고지서 납부|출금액/.test(memo)
-      || (line && line.side === "credit" && /보통예금|미지급금/.test(account) && !/부가세/.test(account))
+      || (line && line.side === "credit" && /보통예금|미지급금|선급금/.test(account) && !/부가세/.test(account))
       || (line && line.side === "debit" && /외상매출금|신용카드수취/.test(account) && /합계/.test(memo));
     if (isTax) return { amount: splitVat ? 1000 : 0, label: "세액" };
     if (isTotal || (taxInCost && /포함|전액/.test(memo))) {
@@ -145,6 +147,57 @@
       account: line.account,
       memo: line.memo
     }));
+  }
+
+  const PAY_CREDITS = [
+    { id: "bank", label: "보통예금", account: "보통예금", code: "103" },
+    { id: "prepay", label: "선급금", account: "선급금", code: "120" },
+    { id: "payable", label: "미지급금(일반)", account: "미지급금", code: "253" },
+    { id: "card", label: "미지급금(법인카드)", account: "미지급금-법인카드", code: "253" },
+    { id: "personal", label: "미지급금(개인경비)", account: "미지급금-개인경비", code: "253" }
+  ];
+
+  function isPayAccount(account) {
+    const name = String(account || "");
+    if (/부가세|사회보험|소득세|4대보험|원천/.test(name)) return false;
+    return /보통예금|미지급금|선급금|현금|당좌예금/.test(name);
+  }
+
+  function payCreditIndex(journal) {
+    let idx = -1;
+    (journal || []).forEach((line, i) => {
+      if (line && line.side === "credit" && isPayAccount(line.account)) idx = i;
+    });
+    return idx;
+  }
+
+  function hasPayCredit(journal) {
+    return payCreditIndex(journal) >= 0;
+  }
+
+  function matchPayCredit(journal) {
+    const idx = payCreditIndex(journal);
+    if (idx < 0) return PAY_CREDITS[0].id;
+    const acc = String(journal[idx].account || "");
+    if (/법인카드/.test(acc)) return "card";
+    if (/개인경비/.test(acc)) return "personal";
+    if (/선급금/.test(acc)) return "prepay";
+    if (/보통예금|현금|당좌예금/.test(acc)) return "bank";
+    if (/미지급금/.test(acc)) return "payable";
+    return PAY_CREDITS[0].id;
+  }
+
+  function applyPayCredit(journal, creditId) {
+    const choice = PAY_CREDITS.filter((c) => c.id === creditId)[0] || PAY_CREDITS[0];
+    const idx = payCreditIndex(journal);
+    if (idx < 0) return (journal || []).slice();
+    return (journal || []).map((line, i) => {
+      if (i !== idx) return line;
+      return Object.assign({}, line, {
+        account: choice.account,
+        code: choice.code || defaultAccountCode(choice.account)
+      });
+    });
   }
 
   function result(id, title, vat, vatNote, journal, guide, caution, example) {
@@ -671,6 +724,7 @@
           }))
           .filter((line) => line.account || line.code)
       : [];
+    const creditPick = typeof raw.creditPick === "boolean" ? raw.creditPick : hasPayCredit(journal);
     return {
       id: String(raw.id || api.newId("n")),
       type: "result",
@@ -679,6 +733,7 @@
       vat,
       vatNote: String(raw.vatNote || "").trim(),
       journal,
+      creditPick,
       guide: String(raw.guide || "").trim(),
       caution: String(raw.caution || "").trim(),
       example: String(raw.example || "").trim()
@@ -1366,10 +1421,27 @@
           { side: "debit", code: "", account: "", memo: "" },
           { side: "credit", code: "", account: "", memo: "" }
         ],
+        creditPick: true,
         guide: "",
         caution: "",
         example: ""
       };
+    },
+
+    payCredits() {
+      return PAY_CREDITS.slice();
+    },
+
+    matchPayCredit(journal) {
+      return matchPayCredit(journal);
+    },
+
+    applyPayCredit(journal, creditId) {
+      return applyPayCredit(journal, creditId);
+    },
+
+    usesCreditPick(node) {
+      return !!(node && node.type === "result" && node.creditPick && payCreditIndex(node.journal) >= 0);
     },
 
     emptyTopic() {
