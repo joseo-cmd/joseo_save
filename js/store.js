@@ -150,11 +150,13 @@
   }
 
   const PERSONAL_PROMPT = "개인이 먼저 지불하고, 회사에 청구하나요?";
+  const CARD_OVERSEAS_PROMPT = "법인카드로 '해외'에서 결제했나요?";
   const DEFAULT_PAY_CREDITS = [
     { id: "bank", prompt: "통장에서 바로 출금했나요?", account: "보통예금", code: "103" },
     { id: "prepay", prompt: "선급금 지출결의서를 작성했나요?", account: "선급금", code: "120" },
     { id: "payable", prompt: "아직 안 냈고 일반 미지급금인가요?", account: "미지급금", code: "253" },
     { id: "card", prompt: "법인카드로 결제했나요?", account: "미지급금-법인카드", code: "253" },
+    { id: "card-overseas", prompt: CARD_OVERSEAS_PROMPT, account: "미지급금-법인카드", code: "253", noDeduct: true },
     { id: "personal", prompt: PERSONAL_PROMPT, account: "미지급금-개인경비", code: "253", noDeduct: true }
   ];
 
@@ -180,11 +182,12 @@
     return !!(line && line.side === "debit" && /부가세대급금/.test(String(line.account || "")));
   }
 
-  function looksPersonalPay(raw, prompt, account, id) {
+  function looksNoDeductPay(raw, prompt, account, id) {
     if (raw && raw.noDeduct === true) return true;
-    if (id === "personal") return true;
+    if (id === "personal" || id === "card-overseas") return true;
     if (/미지급금-개인경비|개인경비/.test(String(account || ""))) return true;
     if (/개인이 먼저|회사에 청구|개인카드/.test(String(prompt || ""))) return true;
+    if (/법인카드/.test(String(prompt || "")) && /해외/.test(String(prompt || ""))) return true;
     return false;
   }
 
@@ -226,22 +229,45 @@
     const account = String(raw.account || "").trim();
     if (!prompt || !account) return null;
     const id = String(raw.id || api.newId("pay"));
-    const personal = looksPersonalPay(raw, prompt, account, id);
-    if (personal && (/이게\s*개인이 먼저|개인이 먼저 내고|나중에 정산/.test(prompt))) {
+    const noDeduct = looksNoDeductPay(raw, prompt, account, id);
+    if (noDeduct && (/이게\s*개인이 먼저|개인이 먼저 내고|나중에 정산/.test(prompt))) {
       prompt = PERSONAL_PROMPT;
+    }
+    if (id === "card-overseas" || (/법인카드/.test(prompt) && /해외/.test(prompt))) {
+      prompt = CARD_OVERSEAS_PROMPT;
     }
     return {
       id,
       prompt,
       account,
       code: String(raw.code || defaultAccountCode(account) || "").trim(),
-      noDeduct: personal
+      noDeduct
     };
+  }
+
+  function ensureDefaultCredits(list) {
+    const next = list.slice();
+    const hasOverseas = next.some((c) => c.id === "card-overseas" || (/법인카드/.test(c.prompt) && /해외/.test(c.prompt)));
+    if (!hasOverseas) {
+      const overseas = normalizePayCredit({
+        id: "card-overseas",
+        prompt: CARD_OVERSEAS_PROMPT,
+        account: "미지급금-법인카드",
+        code: "253",
+        noDeduct: true
+      });
+      const cardIdx = next.findIndex((c) => c.id === "card" || (c.account === "미지급금-법인카드" && !c.noDeduct));
+      const personalIdx = next.findIndex((c) => c.id === "personal");
+      if (cardIdx >= 0) next.splice(cardIdx + 1, 0, overseas);
+      else if (personalIdx >= 0) next.splice(personalIdx, 0, overseas);
+      else next.push(overseas);
+    }
+    return next;
   }
 
   function normalizePayCredits(raw) {
     const list = Array.isArray(raw) ? raw.map(normalizePayCredit).filter(Boolean) : [];
-    return list.length ? list : DEFAULT_PAY_CREDITS.map(normalizePayCredit);
+    return ensureDefaultCredits(list.length ? list : DEFAULT_PAY_CREDITS.map(normalizePayCredit));
   }
 
   function currentPayCredits() {
