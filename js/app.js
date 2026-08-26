@@ -72,6 +72,12 @@
     return Number(n || 0).toLocaleString("ko-KR") + "원";
   }
 
+  function viewedVat(node) {
+    const pick = JournalStore.usesCreditPick(node);
+    const selected = pick ? (state.payCredit[node.id] || "") : "";
+    return JournalStore.vatInfo(JournalStore.viewedVatId(node, selected) || node.vat);
+  }
+
   function viewedJournal(node) {
     if (!JournalStore.usesCreditPick(node)) return node.journal || [];
     const selected = state.payCredit[node.id];
@@ -106,7 +112,7 @@
       <thead><tr><th style="width:64px">구분</th><th style="width:88px">계정코드</th><th>계정과목</th><th style="width:188px">금액</th></tr></thead>
       <tbody>
         ${journal.map((l) => {
-          const ex = JournalStore.exampleAmount(l, node.vat);
+          const ex = JournalStore.exampleAmount(l, viewedVat(node).id);
           return `<tr>
             <td class="${l.side === "debit" ? "side-debit" : "side-credit"}">${l.side === "debit" ? "차변" : "대변"}</td>
             <td class="account-code">${escapeHtml(l.code || "")}</td>
@@ -131,7 +137,7 @@
   }
 
   function resultHtml(node) {
-    const vat = JournalStore.vatInfo(node.vat);
+    const vat = viewedVat(node);
     const pick = JournalStore.usesCreditPick(node);
     const selected = pick ? (state.payCredit[node.id] || "") : "";
     const ready = !pick || !!selected;

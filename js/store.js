@@ -149,12 +149,13 @@
     }));
   }
 
+  const PERSONAL_PROMPT = "이게 개인이 먼저 지불하고, 회사에 청구하나요?";
   const DEFAULT_PAY_CREDITS = [
     { id: "bank", prompt: "통장에서 바로 출금했나요?", account: "보통예금", code: "103" },
     { id: "prepay", prompt: "선급금 지출결의서를 작성했나요?", account: "선급금", code: "120" },
     { id: "payable", prompt: "아직 안 냈고 일반 미지급금인가요?", account: "미지급금", code: "253" },
     { id: "card", prompt: "법인카드로 결제했나요?", account: "미지급금-법인카드", code: "253" },
-    { id: "personal", prompt: "개인이 먼저 내고 나중에 정산하나요?", account: "미지급금-개인경비", code: "253" }
+    { id: "personal", prompt: PERSONAL_PROMPT, account: "미지급금-개인경비", code: "253", noDeduct: true }
   ];
 
   function isPayAccount(account) {
@@ -175,16 +176,57 @@
     return payCreditIndex(journal) >= 0;
   }
 
+  function isVatReceivableLine(line) {
+    return !!(line && line.side === "debit" && /부가세대급금/.test(String(line.account || "")));
+  }
+
+  function looksPersonalPay(raw, prompt, account, id) {
+    if (raw && raw.noDeduct === true) return true;
+    if (id === "personal") return true;
+    if (/미지급금-개인경비|개인경비/.test(String(account || ""))) return true;
+    if (/개인이 먼저|회사에 청구|개인카드/.test(String(prompt || ""))) return true;
+    return false;
+  }
+
+  function foldVatIntoParent(journal) {
+    const src = journal || [];
+    if (!src.some(isVatReceivableLine)) return src.map((l) => Object.assign({}, l));
+    let parentIdx = -1;
+    src.forEach((l, i) => {
+      if (l && l.side === "debit" && !isVatReceivableLine(l)) parentIdx = i;
+    });
+    const next = [];
+    src.forEach((l, i) => {
+      if (isVatReceivableLine(l)) return;
+      if (i === parentIdx) {
+        const memo = String(l.memo || "");
+        let nextMemo = memo;
+        if (/공급가액/.test(memo)) nextMemo = memo.replace(/공급가액/g, "지급액 전액 (부가세 포함)");
+        else if (!/전액|포함|합계/.test(memo)) nextMemo = "지급액 전액 (부가세 포함)";
+        next.push(Object.assign({}, l, { memo: nextMemo }));
+        return;
+      }
+      next.push(Object.assign({}, l));
+    });
+    return next;
+  }
+
   function normalizePayCredit(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const prompt = String(raw.prompt || raw.label || "").trim();
+    let prompt = String(raw.prompt || raw.label || "").trim();
     const account = String(raw.account || "").trim();
     if (!prompt || !account) return null;
+    const id = String(raw.id || api.newId("pay"));
+    const personal = looksPersonalPay(raw, prompt, account, id);
+    if (personal && (/개인이 먼저 내고|나중에 정산/.test(prompt) || prompt === "개인이 먼저 내고 나중에 정산하나요?")) {
+      prompt = PERSONAL_PROMPT;
+    }
     return {
-      id: String(raw.id || api.newId("pay")),
+      id,
       prompt,
       account,
-      code: String(raw.code || defaultAccountCode(account) || "").trim()
+      code: String(raw.code || defaultAccountCode(account) || "").trim(),
+      noDeduct: personal
     };
   }
 
@@ -216,13 +258,22 @@
     if (!choice) return (journal || []).slice();
     const idx = payCreditIndex(journal);
     if (idx < 0) return (journal || []).slice();
-    return (journal || []).map((line, i) => {
+    const next = (journal || []).map((line, i) => {
       if (i !== idx) return line;
       return Object.assign({}, line, {
         account: choice.account,
         code: choice.code || defaultAccountCode(choice.account)
       });
     });
+    if (choice.noDeduct) return foldVatIntoParent(next);
+    return next;
+  }
+
+  function viewedVatId(node, creditId) {
+    const vat = node && node.vat;
+    const choice = currentPayCredits().filter((c) => c.id === creditId)[0];
+    if (choice && choice.noDeduct && (vat === "taxable_purchase" || vat === "case_by_case")) return "no_deduct";
+    return vat;
   }
 
   function result(id, title, vat, vatNote, journal, guide, caution, example) {
@@ -1467,6 +1518,10 @@
 
     applyPayCredit(journal, creditId) {
       return applyPayCredit(journal, creditId);
+    },
+
+    viewedVatId(node, creditId) {
+      return viewedVatId(node, creditId);
     },
 
     usesCreditPick(node) {

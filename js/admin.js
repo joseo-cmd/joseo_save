@@ -97,7 +97,8 @@
       id: row.dataset.id || JournalStore.newId("pay"),
       prompt: (row.querySelector('[data-field="prompt"]') && row.querySelector('[data-field="prompt"]').value || "").trim(),
       account: (row.querySelector('[data-field="account"]') && row.querySelector('[data-field="account"]').value || "").trim(),
-      code: (row.querySelector('[data-field="code"]') && row.querySelector('[data-field="code"]').value || "").trim()
+      code: (row.querySelector('[data-field="code"]') && row.querySelector('[data-field="code"]').value || "").trim(),
+      noDeduct: row.dataset.noDeduct === "1"
     }));
   }
 
@@ -363,7 +364,7 @@
       return;
     }
     els.creditsList.innerHTML = items.map((c, i) =>
-      `<div class="credit-row" data-idx="${i}" data-id="${escapeHtml(c.id || "")}">
+      `<div class="credit-row" data-idx="${i}" data-id="${escapeHtml(c.id || "")}" data-no-deduct="${c.noDeduct ? "1" : "0"}">
         <input data-field="prompt" value="${escapeHtml(c.prompt || "")}" placeholder="선급금 지출결의서를 작성했나요?" />
         <input data-field="account" value="${escapeHtml(c.account || "")}" placeholder="선급금" />
         <input data-field="code" value="${escapeHtml(c.code || "")}" placeholder="120" />

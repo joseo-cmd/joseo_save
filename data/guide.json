@@ -1406,6 +1406,6 @@
     { "id": "prepay", "prompt": "선급금 지출결의서를 작성했나요?", "account": "선급금", "code": "120" },
     { "id": "payable", "prompt": "아직 안 냈고 일반 미지급금인가요?", "account": "미지급금", "code": "253" },
     { "id": "card", "prompt": "법인카드로 결제했나요?", "account": "미지급금-법인카드", "code": "253" },
-    { "id": "personal", "prompt": "개인이 먼저 내고 나중에 정산하나요?", "account": "미지급금-개인경비", "code": "253" }
+    { "id": "personal", "prompt": "이게 개인이 먼저 지불하고, 회사에 청구하나요?", "account": "미지급금-개인경비", "code": "253", "noDeduct": true }
   ]
 }
