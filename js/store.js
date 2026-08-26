@@ -149,7 +149,7 @@
     }));
   }
 
-  const PERSONAL_PROMPT = "이게 개인이 먼저 지불하고, 회사에 청구하나요?";
+  const PERSONAL_PROMPT = "개인이 먼저 지불하고, 회사에 청구하나요?";
   const DEFAULT_PAY_CREDITS = [
     { id: "bank", prompt: "통장에서 바로 출금했나요?", account: "보통예금", code: "103" },
     { id: "prepay", prompt: "선급금 지출결의서를 작성했나요?", account: "선급금", code: "120" },
@@ -190,11 +190,20 @@
 
   function foldVatIntoParent(journal) {
     const src = journal || [];
-    if (!src.some(isVatReceivableLine)) return src.map((l) => Object.assign({}, l));
+    const vatIdx = src.findIndex(isVatReceivableLine);
+    if (vatIdx < 0) return src.map((l) => Object.assign({}, l));
     let parentIdx = -1;
-    src.forEach((l, i) => {
-      if (l && l.side === "debit" && !isVatReceivableLine(l)) parentIdx = i;
-    });
+    for (let i = vatIdx - 1; i >= 0; i--) {
+      if (src[i] && src[i].side === "debit" && !isVatReceivableLine(src[i])) {
+        parentIdx = i;
+        break;
+      }
+    }
+    if (parentIdx < 0) {
+      src.forEach((l, i) => {
+        if (l && l.side === "debit" && !isVatReceivableLine(l)) parentIdx = i;
+      });
+    }
     const next = [];
     src.forEach((l, i) => {
       if (isVatReceivableLine(l)) return;
@@ -218,7 +227,7 @@
     if (!prompt || !account) return null;
     const id = String(raw.id || api.newId("pay"));
     const personal = looksPersonalPay(raw, prompt, account, id);
-    if (personal && (/개인이 먼저 내고|나중에 정산/.test(prompt) || prompt === "개인이 먼저 내고 나중에 정산하나요?")) {
+    if (personal && (/이게\s*개인이 먼저|개인이 먼저 내고|나중에 정산/.test(prompt))) {
       prompt = PERSONAL_PROMPT;
     }
     return {
@@ -272,7 +281,10 @@
   function viewedVatId(node, creditId) {
     const vat = node && node.vat;
     const choice = currentPayCredits().filter((c) => c.id === creditId)[0];
-    if (choice && choice.noDeduct && (vat === "taxable_purchase" || vat === "case_by_case")) return "no_deduct";
+    if (!choice || !choice.noDeduct) return vat;
+    if (vat === "taxable_sales" || vat === "zero_rate") return vat;
+    if (vat === "taxable_purchase" || vat === "case_by_case" || vat === "no_deduct") return "no_deduct";
+    if ((node.journal || []).some(isVatReceivableLine)) return "no_deduct";
     return vat;
   }
 
