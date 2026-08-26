@@ -20,7 +20,8 @@
 
   const state = {
     history: [],
-    nodeId: null
+    nodeId: null,
+    payCredit: {}
   };
 
   function escapeHtml(value) {
@@ -71,8 +72,14 @@
     return Number(n || 0).toLocaleString("ko-KR") + "원";
   }
 
+  function viewedJournal(node) {
+    if (!JournalStore.usesCreditPick(node)) return node.journal || [];
+    const selected = state.payCredit[node.id] || JournalStore.matchPayCredit(node.journal);
+    return JournalStore.applyPayCredit(node.journal, selected);
+  }
+
   function journalCodes(node) {
-    return (node.journal || []).map((l) => String(l.code || "").trim()).filter(Boolean).join("\n");
+    return viewedJournal(node).map((l) => String(l.code || "").trim()).filter(Boolean).join("\n");
   }
 
   function copyText(text) {
@@ -92,11 +99,12 @@
   }
 
   function journalTable(node) {
-    if (!node.journal || !node.journal.length) return `<p class="hint">등록된 분개가 없습니다.</p>`;
+    const journal = viewedJournal(node);
+    if (!journal.length) return `<p class="hint">등록된 분개가 없습니다.</p>`;
     return `<table class="t-table">
       <thead><tr><th style="width:64px">구분</th><th style="width:88px">계정코드</th><th>계정과목</th><th style="width:188px">금액</th></tr></thead>
       <tbody>
-        ${node.journal.map((l) => {
+        ${journal.map((l) => {
           const ex = JournalStore.exampleAmount(l, node.vat);
           return `<tr>
             <td class="${l.side === "debit" ? "side-debit" : "side-credit"}">${l.side === "debit" ? "차변" : "대변"}</td>
@@ -117,6 +125,16 @@
 
   function resultHtml(node) {
     const vat = JournalStore.vatInfo(node.vat);
+    const pick = JournalStore.usesCreditPick(node);
+    const selected = state.payCredit[node.id] || JournalStore.matchPayCredit(node.journal);
+    const picker = pick ? `<div class="pay-credits">
+            <p class="pay-credits-label">대변 계정</p>
+            <div class="chips pay-credit-chips">
+              ${JournalStore.payCredits().map((c) =>
+                `<button type="button" class="chip${c.id === selected ? " active" : ""}" data-pay-credit="${escapeHtml(c.id)}" data-node="${escapeHtml(node.id)}">${escapeHtml(c.label)}</button>`
+              ).join("")}
+            </div>
+          </div>` : "";
     return `<div class="result-title"><span>${escapeHtml(node.title)}</span></div>
       <div class="result-grid">
         <section class="vat-callout ${vat.tone}">
@@ -128,6 +146,7 @@
             <h4>분개</h4>
             ${journalCodes(node) ? `<button type="button" class="copy-codes" data-copy-codes="${encodeURIComponent(journalCodes(node))}">계정코드 복사</button>` : ""}
           </div>
+          ${picker}
           ${journalTable(node)}
         </section>
       </div>
@@ -267,6 +286,7 @@
   function reset() {
     state.history = [];
     state.nodeId = null;
+    state.payCredit = {};
     els.q.value = "";
     renderThread();
     els.q.focus();
@@ -292,6 +312,12 @@
   els.thread.addEventListener("click", (e) => {
     if (e.target.closest("[data-back]")) {
       goBack();
+      return;
+    }
+    const pay = e.target.closest("[data-pay-credit]");
+    if (pay) {
+      state.payCredit[pay.dataset.node] = pay.dataset.payCredit;
+      renderThread();
       return;
     }
     const copyBtn = e.target.closest("[data-copy-codes]");
